@@ -12,11 +12,13 @@ import { findKicad, scanProject, exportPdf } from '../engine/kicad.js';
 import { libTable, loadSymbol, searchSymbols } from '../engine/symlib.js';
 import { findClaude, ClaudeSession } from '../engine/claude.js';
 import { readJson } from '../engine/schgen.js';
-import { ROOT, NAME_RE, agentDir, buildProject, summarize, importFiles, clearSources, convertPrompt, systemPrompt, readNotes, safeName } from './pipeline.js';
+import { ROOT, NAME_RE, agentDir, prepareConvert, buildProject, summarize, importFiles, clearSources, convertPrompt, systemPrompt, readNotes, safeName } from './pipeline.js';
 
 const [cmd, arg, ...rest] = process.argv.slice(2);
 const kicad = findKicad();
 const out = o => process.stdout.write(JSON.stringify(o, null, 1) + '\n');
+// findKicad 가 뒤에서 돌리는 `kicad-cli version`(수십 초)을 기다리지 않고 끝낸다 — 기다리면 조회 한 번에 20초 넘게 걸린다
+const done = (code = 0) => process.stdout.write('', () => process.exit(code));
 const opt = (name, def = '') => { const a = process.argv.slice(3); const i = a.indexOf('--' + name); return i >= 0 ? a[i + 1] : def; };
 const projectDir = () => { const d = path.resolve(arg || '.'); return fs.existsSync(path.join(d, 'circuit-agent')) || fs.readdirSync(d).some(f => f.endsWith('.kicad_pro')) ? d : process.cwd(); };
 
@@ -28,14 +30,24 @@ function footprintDir() {
 try {
     if (!kicad) throw new Error('KiCad(kicad-cli)를 찾을 수 없습니다 — KICAD_CLI 환경 변수로 지정하세요');
     if (cmd === 'search') {
-        out(searchSymbols(libTable(kicad, process.cwd()), arg, Number(rest[0]) || 25).map(s => ({ symbol: s.libId, description: s.desc, keywords: s.kw, pins: s.pins, footprint: s.fp || undefined })));
+        // search "<단어>" [개수]  또는  search "<단어>" "<단어>" …  (여러 검색을 한 번에)
+        const libs = libTable(kicad, process.cwd());
+        const queries = [arg, ...rest].filter(a => a && !/^\d+$/.test(a));
+        const limit = Number(rest.find(a => /^\d+$/.test(a))) || (queries.length > 1 ? 10 : 25);
+        const find = q => searchSymbols(libs, q, limit).map(s => ({ symbol: s.libId, description: s.desc, keywords: s.kw, pins: s.pins, footprint: s.fp || undefined }));
+        out(queries.length > 1 ? Object.fromEntries(queries.map(q => [q, find(q)])) : find(arg));
     } else if (cmd === 'symbol') {
-        const s = loadSymbol(arg, libTable(kicad, process.cwd()));
-        out({
-            symbol: s.libId, units: s.units, power: s.power || undefined,
-            value: s.props.Value?.value, footprint: s.props.Footprint?.value || '', description: s.props.Description?.value || '',
-            pins: s.pins.map(p => `${p.number} ${p.name} ${p.type}${s.units > 1 ? ' unit' + p.unit : ''}${p.hidden ? ' hidden' : ''}`),
-        });
+        const libs = libTable(kicad, process.cwd());
+        const one = id => {
+            const s = loadSymbol(id, libs);
+            return {
+                symbol: s.libId, units: s.units, power: s.power || undefined,
+                value: s.props.Value?.value, footprint: s.props.Footprint?.value || '', description: s.props.Description?.value || '',
+                pins: s.pins.map(p => `${p.number} ${p.name} ${p.type}${s.units > 1 ? ' unit' + p.unit : ''}${p.hidden ? ' hidden' : ''}`),
+            };
+        };
+        const ids = [arg, ...rest].filter(Boolean);
+        out(ids.length > 1 ? ids.map(id => { try { return one(id); } catch (e) { return { symbol: id, error: e.message }; } }) : one(arg));
     } else if (cmd === 'footprints') {
         const dir = footprintDir();
         if (!dir) throw new Error('KiCad 풋프린트 폴더를 찾을 수 없습니다');
@@ -69,6 +81,7 @@ try {
         clearSources(dir);
         const say = t => process.stderr.write(t + '\n');
         importFiles(dir, files.map(f => path.resolve(f)), say);
+        prepareConvert(dir, say);
         const session = new ClaudeSession(cli, ev => {
             if (ev.kind === 'text') say('\n' + ev.text);
             else if (ev.kind === 'tool') say(`  ▸ ${ev.name} ${String(ev.input || '').split('\n')[0].slice(0, 160)}`);
@@ -80,10 +93,11 @@ try {
         out({ ...(report ? summarize(report) : { ok: false, errors: ['회로도가 만들어지지 않았습니다'] }), project: dir, schematic: report?.schFile, notes: readNotes(dir), claude: { code: r.code, cost: r.result?.total_cost_usd, turns: r.result?.num_turns } });
         process.exit(report && summarize(report).ok ? 0 : 2);
     } else {
+        process.exitCode = cmd ? 1 : 0;
         process.stdout.write(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 9).map(l => l.replace(/^\/\/ ?/, '')).join('\n') + '\n');
-        process.exit(cmd ? 1 : 0);
     }
+    done(process.exitCode || 0);
 } catch (e) {
     out({ ok: false, error: e.message });
-    process.exit(1);
+    done(1);
 }

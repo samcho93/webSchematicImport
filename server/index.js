@@ -10,7 +10,7 @@ import { findKicad, kicadSearched, scanProject } from '../engine/kicad.js';
 import { libTable, symbolIndex, searchSymbols, loadSymbol } from '../engine/symlib.js';
 import { findClaude, claudeVersionAsync, ClaudeSession } from '../engine/claude.js';
 import { readJson, writeJson } from '../engine/schgen.js';
-import { ROOT, NAME_RE, agentDir, sourceDir, listSources, clearSources, buildProject, convertPrompt, systemPrompt, readNotes } from './pipeline.js';
+import { ROOT, NAME_RE, agentDir, sourceDir, listSources, clearSources, prepareConvert, buildProject, convertPrompt, systemPrompt, readNotes } from './pipeline.js';
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf('--' + n); return i >= 0 ? argv[i + 1] : d; };
@@ -86,7 +86,9 @@ async function runClaude(name, prompt, model) {
     // Claude 가 build 를 빼먹고 끝냈어도 화면에는 circuit.json 과 맞는 회로도가 보이게
     const circuit = path.join(agentDir(dir), 'circuit.json'), report = path.join(agentDir(dir), 'report.json');
     const m = f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
-    if (m(circuit) && m(circuit) > m(report)) { logLine('circuit.json 이 회로도보다 새로움 — 다시 생성'); await buildProject(dir, kicad, { log: logLine }).catch(e => logLine(e.message, 'error')); }
+    const blocks = (() => { try { return fs.readdirSync(path.join(agentDir(dir), 'blocks')).filter(f => f.endsWith('.json')).map(f => m(path.join(agentDir(dir), 'blocks', f))); } catch { return []; } })();
+    if (r.result?.is_error || (r.code && !r.result)) logLine('Claude 가 오류로 끝났습니다 — 위 기록을 확인하고, 이어서 하려면 아래 입력란에 "이어서 진행" 을 보내세요', 'error');
+    if (Math.max(m(circuit), ...blocks) > m(report)) { logLine('circuit.json 이 회로도보다 새로움 — 다시 생성'); await buildProject(dir, kicad, { log: logLine }).catch(e => logLine(e.message, 'error')); }
     return { ok: r.code === 0, code: r.code };
 }
 
@@ -148,6 +150,7 @@ const routes = {
         if (!listSources(dir).files.length) throw err(400, '먼저 회로도 그림이나 PDF 를 올리세요');
         writeJson(path.join(agentDir(dir), 'import-settings.json'), { hint: b.hint || '', model: b.model || '' });
         if (claude && b.fresh !== false) claude.reset(dir);
+        prepareConvert(dir, t => logLine(t, 'info', b.project));
         withJob(b.project, 'convert', () => runClaude(b.project, convertPrompt(dir, { hint: b.hint || '' }), b.model)).catch(e => logLine(e.message, 'error', b.project));
         return { started: true };
     },

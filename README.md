@@ -109,6 +109,15 @@ node server/cli.js symbol "Timer:NE555P"      # 핀 확인
 
 새 심볼은 사각형 + 핀 모양으로 `<프로젝트>/Imported.kicad_sym` 에 만들어지고 프로젝트 `sym-lib-table` 에 등록된다. KiCad 심볼 편집기에서 모양을 다듬어도 되지만, 다시 생성하면 `symbols` 정의로 덮어쓴다.
 
+### 큰 회로 — 블록으로 나눠 쓰기
+
+부품이 많은 도면은 `circuit-agent/blocks/01-power.json`, `02-usb.json` … 처럼 기능 블록별 조각(`{ parts, symbols, nets }`)으로 나눠 쓴다. 생성할 때 조각을 `circuit.json` 하나로 합친다.
+
+- 이름이 같은 넷은 한 넷으로 이어진다 — 블록 사이의 연결(GND · +3V3 · 이름 붙은 신호). 이름 없는 넷은 블록 이름을 붙여(`USB_N1`) 회로 전체에서 겹치지 않게 한다.
+- 조각이 `circuit.json` 보다 새로울 때만 합친다. 합친 뒤 `circuit.json` 을 직접 고친 내용은 조각을 다시 고치기 전까지 유지된다.
+- 나눠 쓰는 이유: Claude CLI 는 한 번의 응답 길이에 한도가 있어(기본 32000 토큰), 큰 회로를 파일 하나로 한 번에 쓰면 응답이 잘려 변환이 멈춘다. 변환기는 이 한도를 64000 으로 올려 띄우고(`CLAUDE_CODE_MAX_OUTPUT_TOKENS`), Claude 에게는 블록 단위로 쓰게 한다.
+- 변환이 중간에 멈췄으면 **Claude 로 변환**을 다시 누르면 된다 — 이미 쓴 조각에서 이어 간다. 원본을 새로 올리면 이전 도면의 조각과 `circuit.json` 은 치운다(`circuit.json` 은 `circuit-agent/backups/` 로).
+
 예제: [examples/ne555-custom](examples/ne555-custom/circuit-agent/circuit.json) — `npm run build-example`
 
 ## 다른 프로그램에 붙이기 (Assembly Studio Agent 등)
