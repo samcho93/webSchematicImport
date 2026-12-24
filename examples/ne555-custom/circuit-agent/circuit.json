@@ -1,0 +1,33 @@
+{
+  "title": "NE555 + custom module", "rev": "A", "paper": "auto",
+  "parts": [
+    { "ref": "U1", "symbol": "Timer:NE555P", "value": "NE555P", "group": "Timer" },
+    { "ref": "R1", "symbol": "Device:R", "value": "10k", "group": "Timer" },
+    { "ref": "R2", "symbol": "Device:R", "value": "47k", "group": "Timer" },
+    { "ref": "C1", "symbol": "Device:C", "value": "10u", "group": "Timer" },
+    { "ref": "C2", "symbol": "Device:C", "value": "10n", "group": "Timer" },
+    { "ref": "U2", "symbol": "Imported:XY-MOS1", "value": "XY-MOS1", "group": "Driver" },
+    { "ref": "J1", "symbol": "Connector_Generic:Conn_01x02", "value": "PWR", "group": "Power" },
+    { "ref": "J2", "symbol": "Connector_Generic:Conn_01x02", "value": "LOAD", "group": "Driver" }
+  ],
+  "symbols": {
+    "XY-MOS1": { "ref": "U", "description": "MOSFET switch module (PWM in, load out)",
+      "pins": [
+        { "number": "1", "name": "VIN+", "type": "power_in", "side": "left" },
+        { "number": "2", "name": "PWM", "type": "input", "side": "left" },
+        { "number": "3", "name": "GND", "type": "power_in", "side": "left" },
+        { "number": "4", "name": "OUT+", "type": "passive", "side": "right" },
+        { "number": "5", "name": "OUT-", "type": "passive", "side": "right" }
+      ] }
+  },
+  "nets": {
+    "VCC": ["J1.1", "U1.8", "U1.4", "R1.1", "U2.1"],
+    "GND": ["J1.2", "U1.1", "C1.2", "C2.2", "U2.3"],
+    "DIS": ["U1.7", "R1.2", "R2.1"],
+    "THR": ["U1.6", "U1.2", "R2.2", "C1.1"],
+    "CV": ["U1.5", "C2.1"],
+    "PWM": ["U1.3", "U2.2"],
+    "LOAD+": ["U2.4", "J2.1"],
+    "LOAD-": ["U2.5", "J2.2"]
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "project": "ne555-custom",
+  "at": "2026-12-24T13:34:52.828Z",
+  "paper": "A4",
+  "items": {
+    "U1": {
+      "symbol": "Timer:NE555P",
+      "at": [
+        170.18,
+        78.74
+      ],
+      "rot": 0
+    },
+    "R1": {
+      "symbol": "Device:R",
+      "at": [
+        198.12,
+        58.42
+      ],
+      "rot": 0
+    },
+    "R2": {
+      "symbol": "Device:R",
+      "at": [
+        198.12,
+        81.28
+      ],
+      "rot": 0
+    },
+    "C1": {
+      "symbol": "Device:C",
+      "at": [
+        198.12,
+        104.14
+      ],
+      "rot": 0
+    },
+    "C2": {
+      "symbol": "Device:C",
+      "at": [
+        137.16,
+        83.82000000000001
+      ],
+      "rot": 0
+    },
+    "U2": {
+      "symbol": "Imported:XY-MOS1",
+      "at": [
+        63.5,
+        53.34
+      ],
+      "rot": 0
+    },
+    "J1": {
+      "symbol": "Connector_Generic:Conn_01x02",
+      "at": [
+        251.46,
+        48.26
+      ],
+      "rot": 0
+    },
+    "J2": {
+      "symbol": "Connector_Generic:Conn_01x02",
+      "at": [
+        93.98,
+        53.34
+      ],
+      "rot": 0
+    }
+  }
+}

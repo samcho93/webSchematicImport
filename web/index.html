@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schematic Import — 회로도 그림 · PDF → KiCad</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Schematic Import <small>회로도 그림 · PDF → KiCad 회로도</small></h1>
+  <span class="badge" id="b-server">서버 확인 중</span>
+  <span class="badge" id="b-kicad">KiCad</span>
+  <span class="badge" id="b-claude">Claude</span>
+  <span class="grow"></span>
+  <button id="btn-bridge" title="로컬 서버 주소">⚙</button>
+</header>
+
+<div id="offline" hidden>
+  <b>이 PC 의 로컬 서버에 연결하지 못함.</b> KiCad 와 Claude CLI 는 내 PC 에서 돌기 때문에 서버를 먼저 켜야 한다:
+  저장소를 받은 뒤 <code>start.bat</code> 실행 (또는 <code>node server/index.js</code>). 주소: <code id="offline-url"></code>
+  <button id="btn-retry">다시 연결</button>
+</div>
+
+<main>
+  <aside>
+    <section>
+      <h2>1. 프로젝트</h2>
+      <div class="row"><select id="project"></select><button id="btn-new" title="새 프로젝트">＋</button></div>
+      <div class="hint" id="project-dir"></div>
+    </section>
+    <section>
+      <h2>2. 원본 회로도</h2>
+      <div id="drop" tabindex="0">
+        <b>그림 · PDF 를 여기에 끌어다 놓기</b><br>또는 눌러서 고르기 · 붙여넣기(Ctrl+V)
+        <input type="file" id="file" accept="image/*,application/pdf" multiple hidden>
+      </div>
+      <div class="hint" id="src-info">PNG · JPG · WEBP · BMP · PDF (여러 쪽 가능)</div>
+      <div class="row"><button id="btn-clear" class="ghost">원본 지우기</button></div>
+    </section>
+    <section>
+      <h2>3. 변환</h2>
+      <textarea id="hint" rows="3" placeholder="(선택) 그림에 대한 설명 — 예: U3 은 ESP32-WROOM-32E, 저항은 전부 0603, 2쪽은 전원부"></textarea>
+      <div class="row">
+        <select id="model" title="Claude 모델">
+          <option value="">모델: CLI 기본값</option>
+          <option value="opus">opus</option>
+          <option value="sonnet">sonnet</option>
+          <option value="haiku">haiku</option>
+        </select>
+      </div>
+      <div class="row">
+        <button id="btn-convert" class="primary">🤖 Claude 로 변환</button>
+        <button id="btn-stop" hidden>■ 중지</button>
+      </div>
+      <div class="hint">Claude 가 그림을 읽어 부품 · 핀 · 넷을 적고, 없는 심볼은 만들어 넣은 뒤 KiCad 로 검증한다. 부품 수에 따라 몇 분 걸린다.</div>
+    </section>
+    <section>
+      <h2>4. 결과</h2>
+      <div class="row wrap">
+        <button id="btn-build" title="circuit.json 으로 회로도를 다시 만든다">⚡ 다시 생성</button>
+        <button id="btn-relayout" title="배치를 처음부터 다시">↻ 다시 배치</button>
+        <button id="btn-kicad">KiCad 에서 열기</button>
+        <button id="btn-folder">폴더 열기</button>
+      </div>
+      <div id="summary" class="summary"></div>
+    </section>
+  </aside>
+
+  <div id="work">
+    <div id="views">
+      <div class="view" id="v-src">
+        <div class="vhead"><b>원본</b><span id="src-pages" class="pages"></span><span class="grow"></span><button data-fit="v-src">맞춤</button></div>
+        <div class="canvas"><div class="empty">원본 회로도를 올리면 여기에 보임</div><img alt=""></div>
+      </div>
+      <div class="view" id="v-out">
+        <div class="vhead"><b>KiCad 회로도</b><span id="out-pages" class="pages"></span><span class="grow"></span><button data-fit="v-out">맞춤</button></div>
+        <div class="canvas"><div class="empty">변환하면 여기에 보임</div><img alt=""></div>
+      </div>
+    </div>
+    <div id="bottom">
+      <nav id="tabs">
+        <button data-tab="log" class="on">진행 · Claude</button>
+        <button data-tab="check">검증</button>
+        <button data-tab="notes">확인 필요</button>
+        <button data-tab="parts">부품</button>
+        <button data-tab="nets">넷</button>
+        <button data-tab="syms">새 심볼</button>
+        <button data-tab="json">circuit.json</button>
+      </nav>
+      <div class="tab on" id="t-log"><div id="log"></div>
+        <form id="chat"><input id="chat-text" placeholder="수정 명령 — 예: R7 은 4.7k 가 맞아 · U2 의 5번 핀은 GND 에 연결돼 있어 · 2쪽 커넥터 J3 이 빠졌어" autocomplete="off"><button class="primary">보내기</button></form>
+      </div>
+      <div class="tab" id="t-check"></div>
+      <div class="tab" id="t-notes"></div>
+      <div class="tab" id="t-parts"></div>
+      <div class="tab" id="t-nets"></div>
+      <div class="tab" id="t-syms"></div>
+      <div class="tab" id="t-json"><textarea id="json" spellcheck="false"></textarea><div class="row"><button id="btn-save-json" class="primary">저장 후 다시 생성</button><span class="hint">부품 · 넷 · 새 심볼(symbols)을 직접 고칠 수 있다</span></div></div>
+    </div>
+  </div>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

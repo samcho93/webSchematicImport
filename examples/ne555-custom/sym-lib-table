@@ -1,0 +1,4 @@
+(sym_lib_table
+  (version 7)
+  (lib (name "Imported")(type "KiCad")(uri "${KIPRJMOD}/Imported.kicad_sym")(options "")(descr "회로도 변환기가 만든 심볼"))
+)

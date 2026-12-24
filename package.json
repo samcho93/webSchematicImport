@@ -1,0 +1,18 @@
+{
+  "name": "schematic-import",
+  "productName": "Schematic Import",
+  "version": "0.1.0",
+  "private": true,
+  "description": "회로도 그림 · PDF 를 읽어 KiCad 회로도(.kicad_sch)로 바꾸는 변환기 — Claude CLI 판독, 없는 심볼 자동 생성, KiCad 넷리스트 검증 · ERC",
+  "type": "module",
+  "main": "server/index.js",
+  "bin": { "schematic-import": "server/cli.js" },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node server/index.js --no-open",
+    "build-example": "node server/cli.js build examples/ne555-custom"
+  },
+  "engines": { "node": ">=18" },
+  "author": "samcho93",
+  "license": "MIT"
+}
