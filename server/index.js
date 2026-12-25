@@ -10,6 +10,7 @@ import { findKicad, kicadSearched, scanProject } from '../engine/kicad.js';
 import { libTable, symbolIndex, searchSymbols, loadSymbol } from '../engine/symlib.js';
 import { findClaude, claudeVersionAsync, ClaudeSession } from '../engine/claude.js';
 import { readJson, writeJson } from '../engine/schgen.js';
+import { collectReview, applyReview, setConfirmed } from './review.js';
 import { ROOT, NAME_RE, agentDir, sourceDir, listSources, clearSources, prepareConvert, buildProject, convertPrompt, systemPrompt, readNotes } from './pipeline.js';
 
 const argv = process.argv.slice(2);
@@ -57,7 +58,7 @@ function projectState(name) {
             parts: report.parts, nets: report.nets, unconnected: report.unconnected, customSymbols: report.customSymbols,
             verify: report.verify, erc: report.erc, svgs: report.svgs, quality: report.quality,
         },
-        notes: readNotes(dir), transcript: claude ? claude.transcript(dir) : [],
+        notes: readNotes(dir), review: collectReview(dir), transcript: claude ? claude.transcript(dir) : [],
         busy: job && job.project === name ? job.kind : null,
     };
 }
@@ -160,6 +161,13 @@ const routes = {
         withJob(b.project, 'chat', () => runClaude(b.project, String(b.text), b.model)).catch(e => logLine(e.message, 'error', b.project));
         return { started: true };
     },
+    // 확인 필요 표시: 확인한 항목을 한꺼번에 적용(표시 제거) · 되돌리기
+    'POST /api/review': b => withJob(b.project, 'review', async () => {
+        const dir = existing(b.project);
+        setConfirmed(dir, { ids: Array.isArray(b.ids) ? b.ids.map(String) : [], all: !!b.all, reset: !!b.reset });
+        const r = await applyReview(dir, kicad, { log: logLine });
+        return { ok: true, ...r };
+    }),
     'POST /api/build': b => withJob(b.project, 'build', () => runBuild(b.project, !!b.relayout)),
     'POST /api/circuit': b => {
         const dir = existing(b.project);

@@ -5,6 +5,7 @@
 //   node server/cli.js symbol "Lib:Name"          핀 · 유닛 · 기본 풋프린트
 //   node server/cli.js footprints "<필터>"        KiCad 풋프린트
 //   node server/cli.js build "<프로젝트 폴더>" [--relayout]   circuit.json → 새 심볼 + .kicad_sch + 연결 검증 + ERC
+//   node server/cli.js review "<프로젝트 폴더>" [--confirm-all | --reset]   확인 필요 항목 보기 · 모두 확인 처리(표시 제거) · 되돌리기
 //   node server/cli.js render "<프로젝트 폴더>"   만든 회로도를 PDF 로
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,6 +13,7 @@ import { findKicad, scanProject, exportPdf } from '../engine/kicad.js';
 import { libTable, loadSymbol, searchSymbols } from '../engine/symlib.js';
 import { findClaude, ClaudeSession } from '../engine/claude.js';
 import { readJson } from '../engine/schgen.js';
+import { collectReview, applyReview, setConfirmed } from './review.js';
 import { ROOT, NAME_RE, agentDir, prepareConvert, buildProject, summarize, importFiles, clearSources, convertPrompt, systemPrompt, readNotes, safeName } from './pipeline.js';
 
 const [cmd, arg, ...rest] = process.argv.slice(2);
@@ -64,6 +66,12 @@ try {
         const info = scanProject(dir);
         if (!info.schExists) throw new Error('회로도가 아직 없습니다 — 먼저 build');
         out({ ok: true, pdf: await exportPdf(kicad, info.schFile, agentDir(dir)), hint: 'Read this PDF to see the generated schematic' });
+    } else if (cmd === 'review') {
+        const dir = projectDir();
+        if (rest.includes('--confirm-all')) setConfirmed(dir, { all: true });
+        if (rest.includes('--reset')) setConfirmed(dir, { reset: true });
+        const r = await applyReview(dir, kicad);
+        out({ ...r, items: collectReview(dir).items.filter(i => !i.confirmed).map(i => `#${i.n} [${i.kind}] ${i.title}${i.detail ? ' — ' + i.detail : ''}${i.refs.length ? ' (' + i.refs.join(', ') + ')' : ''}`) });
     } else if (cmd === 'build') {
         const dir = projectDir();
         const logs = [];
@@ -94,7 +102,7 @@ try {
         process.exit(report && summarize(report).ok ? 0 : 2);
     } else {
         process.exitCode = cmd ? 1 : 0;
-        process.stdout.write(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 9).map(l => l.replace(/^\/\/ ?/, '')).join('\n') + '\n');
+        process.stdout.write(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 10).map(l => l.replace(/^\/\/ ?/, '')).join('\n') + '\n');
     }
     done(process.exitCode || 0);
 } catch (e) {

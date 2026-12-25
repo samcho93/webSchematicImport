@@ -63,6 +63,24 @@ node server/index.js            # --port 9000 · --no-open
 
 > 변환 결과는 **초안**이다. KiCad 검증은 "만든 회로도가 circuit.json 과 같은가"를 확인할 뿐, "circuit.json 이 원본 그림과 같은가"는 사람이 봐야 한다. 해상도가 낮거나 선이 빽빽한 도면일수록 값 · 극성 · 교차점을 꼭 확인할 것.
 
+## 확인 필요 표시
+
+검증이나 확인이 필요한 부분은 회로도 위에 **색 영역**(점선 사각형 + 번호)으로 표시된다. KiCad 에서 열어도 그대로 보인다 — 그림 요소라서 넷리스트 · ERC 에는 영향이 없다.
+
+| 색 | 종류 | 내용 |
+|---|---|---|
+| 주황 | 판독 | Claude 가 읽기 어려웠다고 적은 항목 (`import-notes.json` 의 `uncertain` — `refs` · `nets` 로 위치를 가리킨다) |
+| 노랑 | 점검 | `circuit.json` 자동 점검 (핀 1개짜리 넷 · 연결 없는 부품 · 값이 빈 부품) |
+| 빨강 | 불일치 | KiCad 넷리스트와 `circuit.json` 이 다른 곳 — 고쳐서 다시 생성해야 없어진다 |
+
+**확인 필요** 탭에서 원본과 비교해 확인한 항목을 고르고(또는 전체 선택) **확인한 항목 일괄 적용**을 누르면 그 표시가 회로도에서 지워진다. 확인 상태는 `circuit-agent/review.json` 에 남아 다시 생성해도 유지되고, **표시 되돌리기**로 되살릴 수 있다. 넓은 넷(GND 등)이나 도면 전체에 대한 항목은 영역 없이 목록에만 나온다.
+
+```
+node server/cli.js review workspace/myboard                 # 열린 항목 보기
+node server/cli.js review workspace/myboard --confirm-all   # 모두 확인 처리 — 표시 제거
+node server/cli.js review workspace/myboard --reset         # 되돌리기
+```
+
 ## 명령줄
 
 ```bash

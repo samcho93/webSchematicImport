@@ -132,7 +132,7 @@ function renderState(keepView) {
         line('연결 검증', r.verify ? (r.verify.ok ? '일치' : `불일치 ${r.verify.problems.length}`) : '—', r.verify?.ok ? 'ok' : 'bad');
         line('ERC', r.erc?.ok ? `오류 ${r.erc.errors} · 경고 ${r.erc.warnings}` : '—', r.erc?.errors ? 'warn' : 'ok');
         if ((r.errors || []).length) line('생성 오류', r.errors.length, 'bad');
-        line('확인 필요', (s.notes?.uncertain || []).length + (r.lint || []).length, (s.notes?.uncertain || []).length + (r.lint || []).length ? 'warn' : 'ok');
+        line('확인 필요', s.review?.open ? `${s.review.open} (확인함 ${s.review.confirmed})` : s.review?.confirmed ? `0 (확인함 ${s.review.confirmed})` : 0, s.review?.open ? 'warn' : 'ok');
     }
     $('#summary').innerHTML = sum.join('') || '<span class="hint">아직 변환하지 않음</span>';
 
@@ -151,11 +151,27 @@ function renderState(keepView) {
     $('#t-check').innerHTML = c.join('');
 
     // 확인 필요
-    const n = s.notes, un = n?.uncertain || [];
+    // 회로도에 색 영역으로 표시된 항목. 확인한 것을 골라 한꺼번에 적용하면 표시가 지워진다
+    const n = s.notes, rv = s.review || { items: [], open: 0, confirmed: 0 };
+    const KIND = { read: ['판독', 'k-read'], lint: ['점검', 'k-lint'], verify: ['불일치', 'k-verify'] };
+    const openItems = rv.items.filter(i => !i.confirmed), doneItems = rv.items.filter(i => i.confirmed);
+    const row = i => `<label class="item rv ${KIND[i.kind][1]}${i.confirmed ? ' done' : ''}">` +
+        (i.confirmed ? '<span class="chk">✔</span>' : i.dismissable ? `<input type="checkbox" data-rv="${i.id}">` : '<span class="chk" title="고쳐서 다시 생성하면 없어진다">!</span>') +
+        `<span><span class="tag">${i.n ? '#' + i.n + ' ' : ''}${KIND[i.kind][0]}</span><b>${esc(i.title)}</b>${esc(i.detail)}<span class="loc">${esc([i.refs.length ? '표시: ' + i.refs.join(', ') : '영역 없음(넓은 넷 · 일반 사항)', i.location].filter(Boolean).join(' · '))}</span></span></label>`;
     $('#t-notes').innerHTML = (n?.summary ? `<div class="item">${esc(n.summary)}</div>` : '') +
-        (un.length ? un.map(u => `<div class="item"><b class="warn">${esc(u.item || '')}</b>${esc(u.detail || '')}<div class="loc">${esc(u.location || '')}</div></div>`).join('')
-            : `<div class="item hint">${n ? 'Claude 가 불확실하다고 적은 항목이 없음. 그래도 원본과 나란히 놓고 값 · 극성 · 연결을 한 번 확인할 것.' : '변환하면 Claude 가 읽기 어려웠던 부분을 여기에 적는다.'}</div>`);
-    const nb = $('#tabs [data-tab="notes"]'); nb.innerHTML = '확인 필요' + (un.length ? `<span class="n">${un.length}</span>` : '');
+        (rv.items.length ? `<div class="rv-bar"><label><input type="checkbox" id="rv-all"> 전체 선택</label>
+            <button id="rv-apply" class="primary" disabled>확인한 항목 일괄 적용 (표시 제거)</button>
+            <button id="rv-reset"${doneItems.length ? '' : ' disabled'}>표시 되돌리기</button>
+            <span class="hint">열린 항목 ${rv.open} · 확인함 ${rv.confirmed} — 회로도에 <i class="sw k-read"></i>판독 <i class="sw k-lint"></i>점검 <i class="sw k-verify"></i>불일치 색으로 표시됨. 불일치는 고쳐야 없어진다.</span></div>` +
+            openItems.map(row).join('') + (doneItems.length ? `<details><summary>확인한 항목 ${doneItems.length}건</summary>${doneItems.map(row).join('')}</details>` : '')
+            : `<div class="item hint">${s.report ? '확인이 필요한 항목이 없음. 그래도 원본과 나란히 놓고 값 · 극성 · 연결을 한 번 확인할 것.' : '변환하면 읽기 어려웠던 부분과 점검 결과를 여기에 적고, 회로도에 색 영역으로 표시한다.'}</div>`);
+    const boxes = () => [...document.querySelectorAll('#t-notes [data-rv]')];
+    const sync = () => { const b = $('#rv-apply'); if (b) b.disabled = !boxes().some(x => x.checked); };
+    boxes().forEach(x => x.onchange = sync);
+    if ($('#rv-all')) $('#rv-all').onchange = e => { boxes().forEach(x => x.checked = e.target.checked); sync(); };
+    if ($('#rv-apply')) $('#rv-apply').onclick = act(async () => { await api('POST', '/api/review', { project, ids: boxes().filter(x => x.checked).map(x => x.dataset.rv) }); await loadState(); });
+    if ($('#rv-reset')) $('#rv-reset').onclick = act(async () => { await api('POST', '/api/review', { project, reset: true }); await loadState(); });
+    const nb = $('#tabs [data-tab="notes"]'); nb.innerHTML = '확인 필요' + (rv.open ? `<span class="n">${rv.open}</span>` : '');
     const bad = r ? (r.errors || []).length + (r.verify && !r.verify.ok ? r.verify.problems.length : 0) + (r.erc?.errors || 0) : 0;
     $('#tabs [data-tab="check"]').innerHTML = '검증' + (bad ? `<span class="n">${bad}</span>` : '');
 
